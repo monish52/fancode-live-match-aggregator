@@ -1,0 +1,20 @@
+services:
+  mysql:
+    image: mysql:8.4                  # multi-arch: runs natively on Apple Silicon and x86
+    environment:
+      MYSQL_DATABASE: live_match
+      MYSQL_USER: aggregator
+      MYSQL_PASSWORD: aggregator      # local development only
+      MYSQL_ROOT_PASSWORD: root       # local development only
+    ports:
+      - "3307:3306"                   # 3307 avoids clashing with a locally installed MySQL
+    volumes:
+      - mysqldata:/var/lib/mysql
+    healthcheck:
+      # TCP to 127.0.0.1 only succeeds once the real server is up (not the init-time server)
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u aggregator -paggregator --silent"]
+      interval: 2s
+      timeout: 3s
+      retries: 45
+volumes:
+  mysqldata:

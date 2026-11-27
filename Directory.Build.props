@@ -1,0 +1,9 @@
+﻿<Project>
+  <!-- Pinned to .NET 10 (LTS). global.json pins the SDK to the 10.0 line. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+</Project>
