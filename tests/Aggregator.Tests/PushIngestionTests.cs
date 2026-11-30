@@ -51,6 +51,12 @@ public class PushIngestionTests(DatabaseFixture db)
         await using var _ = app;
 
         await client.PushAllAsync(Worked.Take(4));
+
+        // While b3 is still missing, the newer score is already served (the brief: don't wait for the gap).
+        var duringGap = await client.GetScoreAsync();
+        Assert.Equal((10, 1), (duringGap.Runs, duringGap.Wickets));
+        Assert.Equal(["b1", "b2", "b4"], BallIds(await client.GetCommentaryAsync()));
+
         var late = await client.PushAsync(Worked[4].Event); // d3: snapshot (3,1) + ball b3
 
         Assert.Equal("ignored", late.Snapshot);
@@ -79,15 +85,17 @@ public class PushIngestionTests(DatabaseFixture db)
     }
 
     [Fact]
-    public async Task Lower_commentary_revision_is_ignored()
+    public async Task Equal_or_lower_commentary_revision_is_ignored()
     {
         var (app, client) = await StartAsync();
         await using var _ = app;
-        await client.PushAllAsync(Worked);
+        await client.PushAllAsync(Worked); // b2 is at revision 2
 
-        var stale = await client.PushAsync(ProviderAScenarios.StaleBallRevision());
+        var lower = await client.PushAsync(ProviderAScenarios.StaleBallRevision()); // b2 revision 1
+        var equal = await client.PushAsync(new WebhookEvent("provider-a", "d8", DateTimeOffset.UnixEpoch,
+            ProviderAScenarios.ProviderMatchId, null, new Commentary("b2", 2, 2, 1, 0, 5, "different text, same revision")));
 
-        Assert.Equal(0, stale.BallsApplied);
+        Assert.Equal((0, 0), (lower.BallsApplied, equal.BallsApplied));
         var b2 = Assert.Single((await client.GetCommentaryAsync()).Items, i => i.BallId == "b2");
         Assert.Equal("out, review stays out", b2.Text);
     }
@@ -160,6 +168,24 @@ public class PushIngestionTests(DatabaseFixture db)
     }
 
     [Fact]
+    public async Task Concurrent_corrections_of_one_ball_keep_the_highest_revision()
+    {
+        var (app, client) = await StartAsync();
+        await using var _ = app;
+        var shuffle = new Random(7);
+        var corrections = Enumerable.Range(1, 10)
+            .Select(rev => new WebhookEvent("provider-a", $"r-{rev}", DateTimeOffset.UnixEpoch, ProviderAScenarios.ProviderMatchId,
+                null, new Commentary("b9", 9, rev, 1, 1, 3, $"text from revision {rev}")))
+            .OrderBy(_ => shuffle.Next()) // arrival order must not matter (fixed seed, so a failure can be repeated)
+            .ToList();
+
+        await Task.WhenAll(corrections.Select(e => client.PushAsync(e)));
+
+        var ball = Assert.Single((await client.GetCommentaryAsync()).Items);
+        Assert.Equal((10, "text from revision 10"), (ball.Revision, ball.Text));
+    }
+
+    [Fact]
     public async Task Bad_requests_get_client_errors()
     {
         var (app, client) = await StartAsync();
@@ -191,5 +217,17 @@ public class PushIngestionTests(DatabaseFixture db)
         Assert.Empty(commentary.Items);
         var raw = await client.GetAsync($"/matches/{ApiExtensions.MatchId}/score");
         Assert.Equal("public, max-age=1", raw.Headers.CacheControl?.ToString()); // edge caching only
+    }
+
+    [Fact]
+    public async Task A_primary_provider_typo_stops_the_app_at_startup()
+    {
+        await using var app = new AggregatorApp(await db.CreateDatabaseAsync(), settings: new Dictionary<string, string>
+        {
+            ["Matches:0:PrimaryProvider"] = "provider-x",
+        });
+
+        var ex = Assert.ThrowsAny<Exception>(() => app.CreateClient());
+        Assert.Contains("PrimaryProvider 'provider-x'", ex.ToString());
     }
 }

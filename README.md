@@ -124,7 +124,7 @@ Because Provider A is the primary, the client view shows Provider A's data as so
 ./dev.sh test        # Windows: .\dev.ps1 test
 ```
 
-Docker must be running. Each test gets its own database in one shared MySQL container. The first run downloads the `mysql:8.4` image (a few minutes); after that the suite takes about 35 seconds, most of it MySQL starting up.
+Docker must be running. Each test gets its own database in one shared MySQL container. The first run downloads the `mysql:8.4` image (a few minutes); after that the 39 tests take about 40 seconds, most of it MySQL starting up.
 
 | Required case | Test |
 |---|---|
@@ -137,7 +137,11 @@ Docker must be running. Each test gets its own database in one shared MySQL cont
 | Provider error keeps last good state | `PollIngestionTests.Provider_error_keeps_last_good_state_and_recovery_resumes` |
 | Restart against the same database | `PushIngestionTests.Restart_against_same_database_keeps_score_status_and_commentary` |
 
-Also covered: score correction `(4,2)`, a lower commentary revision, 45 concurrent snapshots in random order, 10 concurrent retries of one delivery, bad requests, provider precedence, an unreachable provider, and the comparison and precedence rules as unit tests.
+Also covered:
+- **Push:** score correction `(4,2)`; an equal or lower commentary revision is ignored; the newer score is served while a ball is still missing; bad requests (including oversized values) get client errors.
+- **Concurrency:** 45 concurrent snapshots in shuffled order, 10 concurrent retries of one delivery, 10 concurrent corrections of one ball.
+- **Poll:** an unreachable provider; an invalid 200 body counts as an error; a failed commentary call marks only the commentary stale; a database error while applying a poll is still recorded.
+- **Other:** provider precedence, a mistyped primary provider stops startup, and unit tests for the version comparison, precedence and poll backoff.
 
 ## Layout
 

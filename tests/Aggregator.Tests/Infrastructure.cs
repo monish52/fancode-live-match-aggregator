@@ -1,4 +1,6 @@
+using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using Aggregator;
 using Aggregator.Ingestion.ProviderB;
 using Microsoft.AspNetCore.Hosting;
@@ -45,12 +47,14 @@ public sealed class DatabaseCollection : ICollectionFixture<DatabaseFixture>;
 /// <summary>
 /// The real aggregator, in process, pointed at a given database. The background poller is off;
 /// poll tests call ProviderBPoller.PollOnceAsync directly so every poll is deterministic.
-/// Pass a mock Provider B to route the poller's HTTP calls to it in memory.
+/// Pass a mock Provider B to route the poller's HTTP calls to it in memory, or a stub to answer
+/// them with exact status codes and bodies.
 /// </summary>
 public sealed class AggregatorApp(
     string connectionString,
     MockProviderB? providerB = null,
-    IReadOnlyDictionary<string, string>? settings = null) : WebApplicationFactory<AggregatorMarker>
+    IReadOnlyDictionary<string, string>? settings = null,
+    StubProviderB? stubB = null) : WebApplicationFactory<AggregatorMarker>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -64,9 +68,32 @@ public sealed class AggregatorApp(
             builder.ConfigureTestServices(services => services
                 .AddHttpClient(ProviderBOptions.HttpClientName)
                 .ConfigurePrimaryHttpMessageHandler(() => providerB.Server.CreateHandler()));
+        else if (stubB is not null)
+            builder.ConfigureTestServices(services => services
+                .AddHttpClient(ProviderBOptions.HttpClientName)
+                .ConfigurePrimaryHttpMessageHandler(() => stubB));
     }
 
     public ProviderBPoller Poller => Services.GetRequiredService<ProviderBPoller>();
+}
+
+/// <summary>
+/// Answers the poller's two Provider B calls with whatever a test sets: any status code and any raw
+/// body. Used for cases the scripted mock can't produce, like a malformed 200 or one endpoint failing.
+/// </summary>
+public sealed class StubProviderB : HttpMessageHandler
+{
+    public (HttpStatusCode Status, string Body) Score { get; set; } = (HttpStatusCode.ServiceUnavailable, "");
+    public (HttpStatusCode Status, string Body) Commentary { get; set; } = (HttpStatusCode.ServiceUnavailable, "");
+
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        var (status, body) = request.RequestUri!.AbsolutePath.EndsWith("/score") ? Score : Commentary;
+        return Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") });
+    }
+
+    // Prevents the HttpClient factory from disposing the stub between polls; the test owns it.
+    protected override void Dispose(bool disposing) { }
 }
 
 /// <summary>Mock Provider B, in process. Tests move its timeline with the admin endpoints.</summary>

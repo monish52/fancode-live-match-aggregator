@@ -1,4 +1,5 @@
 using Aggregator.Domain;
+using Aggregator.Ingestion.ProviderB;
 
 namespace Aggregator.Tests;
 
@@ -33,4 +34,29 @@ public class PrecedenceRuleTests
     [Fact]
     public void No_data_means_no_source() =>
         Assert.Null(PrecedenceRule.ChooseSource("provider-a", []));
+}
+
+public class PollBackoffTests
+{
+    private static readonly ProviderBOptions Options = new() { IntervalMs = 2000, MaxBackoffMs = 15000 };
+
+    [Fact]
+    public void Healthy_polls_wait_exactly_the_interval() =>
+        Assert.Equal(TimeSpan.FromMilliseconds(2000), ProviderBPollingService.NextDelay(Options, 0));
+
+    // After failures the delay doubles from the interval up to the cap, plus 0-20% jitter.
+    [Theory]
+    [InlineData(1, 2000)]
+    [InlineData(2, 4000)]
+    [InlineData(3, 8000)]
+    [InlineData(4, 15000)]   // 16 s, capped at 15 s
+    [InlineData(50, 15000)]  // stays at the cap
+    public void Failed_polls_back_off_with_jitter(int failures, double baseMs)
+    {
+        for (var i = 0; i < 200; i++) // jitter is random, so check many samples
+        {
+            var ms = ProviderBPollingService.NextDelay(Options, failures).TotalMilliseconds;
+            Assert.InRange(ms, baseMs, baseMs * 1.2);
+        }
+    }
 }
