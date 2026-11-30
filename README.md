@@ -1,5 +1,7 @@
 # Live Match Data Aggregator
 
+This project was built as an assignment which was given as the first round of Fancode interviews.
+
 Ingests one live cricket match from two providers (Provider A pushes webhooks, Provider B is polled), stores both in MySQL, and serves one score and one commentary list through a read API.
 
 Design decisions, trade-offs and limits are in [DESIGN.md](DESIGN.md).
