@@ -49,7 +49,7 @@ Both statements lock the row, and an InnoDB `UPDATE` evaluates its `WHERE` again
 - Writes run at `READ COMMITTED`, which avoids most gap locking, and always lock rows in the same order (webhook: delivery, snapshot, ball; poller: snapshot, balls, health), so ordinary row locks cannot deadlock. A deadlock from InnoDB's gap locking is still possible in theory: the victim has already rolled back, so the whole unit of work is retried, up to three attempts.
 - Each read endpoint runs its queries in one read-only `REPEATABLE READ` transaction, so a response never mixes two moments. These reads take no locks and never block writers.
 
-Tests send 45 snapshots concurrently in a shuffled order, and one delivery 10 times concurrently, and check the results.
+Tests send 45 snapshots concurrently in a shuffled order, one delivery 10 times concurrently, and 10 corrections of one ball concurrently, and check the results.
 
 Alternatives considered: one upsert with `IF(newer, ...)` per column (correct only if the version columns are assigned last: fragile); `SELECT ... FOR UPDATE` plus a comparison in code; a per-match in-process lock (one process only); a match-keyed queue (the shape at scale).
 

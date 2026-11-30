@@ -1,6 +1,6 @@
 # Live Match Data Aggregator
 
-This project was built as an assignment which was given as the first round of Fancode interviews.
+Built as the take-home assignment for FanCode's first interview round.
 
 Ingests one live cricket match from two providers (Provider A pushes webhooks, Provider B is polled), stores both in MySQL, and serves one score and one commentary list through a read API.
 
@@ -165,7 +165,7 @@ tests/Aggregator.Tests  unit and integration tests (xUnit, WebApplicationFactory
 | `ProviderB:IntervalMs` | `2000` | Poll interval while healthy |
 | `ProviderB:MaxBackoffMs` | `15000` | Longest delay while polls fail |
 | `ProviderB:TimeoutMs` | `2000` | Per-request timeout |
-| `ProviderB:SkipUnchangedBodies` | `true` | Skip the database when a response body equals the last applied one |
+| `ProviderB:SkipUnchangedBodies` | `true` | Skip parsing and applying a response body that equals the last applied one (poll health is still recorded) |
 | `Matches` | `m-1001` | Seeded matches, provider id mapping and primary provider |
 
 Any key can be overridden on the command line, e.g. `./dev.sh aggregator --ProviderB:IntervalMs=500`.

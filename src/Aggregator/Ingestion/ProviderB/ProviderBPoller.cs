@@ -19,7 +19,8 @@ public sealed class ProviderBOptions
     public int MaxBackoffMs { get; set; } = 15000;
     public int TimeoutMs { get; set; } = 2000;
 
-    /// <summary>Skip the database when a response body is byte-identical to the last one applied.</summary>
+    /// <summary>Skip parsing and applying a response body that is byte-identical to the last one applied
+    /// (poll health is still recorded).</summary>
     public bool SkipUnchangedBodies { get; set; } = true;
 }
 
